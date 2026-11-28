@@ -56,15 +56,19 @@ jobs:
           - target: windows
             runner: windows-2022
             cargo_target: ''
+            smoke: true
           - target: windows-arm
             runner: windows-2022
             cargo_target: aarch64-pc-windows-msvc
+            smoke: false
           - target: linux
             runner: ubuntu-22.04
             cargo_target: ''
+            smoke: true
           - target: linux-arm
             runner: ubuntu-22.04
             cargo_target: aarch64-unknown-linux-gnu
+            smoke: false
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -90,8 +94,11 @@ jobs:
       - run: cargo test --locked --manifest-path service/Cargo.toml
       - name: Build and stage sidecar
         run: node scripts/build-service.mjs ${{ matrix.target }}
-        env: { CARGO_TARGET: '${{ matrix.cargo_target }}' }
+        env:
+          CARGO_TARGET: '${{ matrix.cargo_target }}'
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
       - run: node scripts/smoke-appsignd.mjs ${{ matrix.target }}
+        if: matrix.smoke
       - run: node scripts/pack-plugin.mjs --platforms ${{ matrix.target }} --per-platform
       - run: node scripts/verify-plugin.mjs dist-pack/${{ matrix.target }}
       - run: node scripts/smoke-package.mjs ${{ matrix.target }}
@@ -141,7 +148,6 @@ jobs:
       - name: Build and stage x86_64 sidecar
         run: node scripts/build-service.mjs macos-intel
         env: { CARGO_TARGET: x86_64-apple-darwin }
-      - run: node scripts/smoke-appsignd.mjs macos-intel
       - run: node scripts/pack-plugin.mjs --platforms macos-intel --per-platform
       - run: node scripts/verify-plugin.mjs dist-pack/macos-intel
       - run: node scripts/smoke-package.mjs macos-intel
