@@ -1,0 +1,189 @@
+name: Build and release AppSign
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing tag to publish (empty builds main only)
+        default: ''
+      publish_market:
+        description: Publish verified packages to GitHub and marketplace
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: appsign-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/cache@v4
+        with:
+          path: .cache/zsign
+          key: zsign-${{ hashFiles('runtime-source-lock.json') }}
+      - run: node scripts/fetch-zsign.mjs
+      - name: Upload zsign runtimes
+        uses: actions/upload-artifact@v4
+        with:
+          path: resources/zsign/*
+          if-no-files-found: error
+          name: zsign-runtimes
+  macos-runtime:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: arch -x86_64 /usr/local/bin/brew install pkg-config openssl@3
+      - run: node scripts/build-zsign-macos-intel.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: zsign-macos-intel, path: resources/zsign/macos-intel, if-no-files-found: error }
+  portable:
+    needs: [runtime, macos-runtime]
+    if: ${{ always() && !cancelled() && needs.runtime.result == 'success' && needs.macos-runtime.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows
+            runner: windows-2022
+            cargo_target: ''
+          - target: windows-arm
+            runner: windows-2022
+            cargo_target: aarch64-pc-windows-msvc
+          - target: linux
+            runner: ubuntu-22.04
+            cargo_target: ''
+          - target: linux-arm
+            runner: ubuntu-22.04
+            cargo_target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: '${{ matrix.cargo_target }}' }
+      - name: Install aarch64 Linux linker
+        if: matrix.target == 'linux-arm'
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - uses: actions/download-artifact@v4
+        with: { name: zsign-runtimes, path: resources/zsign }
+      - uses: actions/download-artifact@v4
+        with: { name: zsign-macos-intel, path: resources/zsign/macos-intel }
+      - name: Verify runtime layout
+        run: test -f resources/zsign/${{ matrix.target }}/runtime.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test && npm run test:src && npm run build
+      - run: cargo test --locked --manifest-path service/Cargo.toml
+      - name: Build and stage sidecar
+        run: node scripts/build-service.mjs ${{ matrix.target }}
+        env: { CARGO_TARGET: '${{ matrix.cargo_target }}' }
+      - run: node scripts/smoke-appsignd.mjs ${{ matrix.target }}
+      - run: node scripts/pack-plugin.mjs --platforms ${{ matrix.target }} --per-platform
+      - run: node scripts/verify-plugin.mjs dist-pack/${{ matrix.target }}
+      - run: node scripts/smoke-package.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with: { name: package-${{ matrix.target }}, path: dist-pack/${{ matrix.target }}, if-no-files-found: error }
+  macos:
+    needs: [runtime]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with: { name: zsign-runtimes, path: resources/zsign }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test && npm run test:src && npm run build
+      - run: cargo test --locked --manifest-path service/Cargo.toml
+      - run: node scripts/build-service.mjs macos
+      - run: node scripts/smoke-appsignd.mjs macos
+      - run: node scripts/pack-plugin.mjs --platforms macos --per-platform
+      - run: node scripts/verify-plugin.mjs dist-pack/macos
+      - run: node scripts/smoke-package.mjs macos
+      - uses: actions/upload-artifact@v4
+        with: { name: package-macos, path: dist-pack/macos, if-no-files-found: error }
+  macos-intel:
+    needs: [runtime, macos-runtime]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-apple-darwin }
+      - uses: actions/download-artifact@v4
+        with: { name: zsign-runtimes, path: resources/zsign }
+      - uses: actions/download-artifact@v4
+        with: { name: zsign-macos-intel, path: resources/zsign/macos-intel }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test && npm run test:src && npm run build
+      - run: cargo test --locked --manifest-path service/Cargo.toml
+      - name: Build and stage x86_64 sidecar
+        run: node scripts/build-service.mjs macos-intel
+        env: { CARGO_TARGET: x86_64-apple-darwin }
+      - run: node scripts/smoke-appsignd.mjs macos-intel
+      - run: node scripts/pack-plugin.mjs --platforms macos-intel --per-platform
+      - run: node scripts/verify-plugin.mjs dist-pack/macos-intel
+      - run: node scripts/smoke-package.mjs macos-intel
+      - uses: actions/upload-artifact@v4
+        with: { name: package-macos-intel, path: dist-pack/macos-intel, if-no-files-found: error }
+  publish:
+    needs: [portable, macos, macos-intel]
+    runs-on: ubuntu-latest
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (inputs.publish_market && inputs.release_tag != '') }}
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: release-assets
+      - name: Verify all six platform packages
+        run: |
+          for platform in macos macos-intel windows windows-arm linux linux-arm; do
+            node scripts/verify-plugin.mjs "release-assets/package-$platform"
+          done
+      - name: Publish verified release and market entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          AUTH_MODE: pat
+          XYCLOUD_PAT: ${{ secrets.XYCLOUD_PAT }}
+          PLATFORM_PACKAGES: '1'
+          PLUGIN_MANIFEST: release-assets/package-macos/plugin.json
+          PACK_META: release-assets/meta.json
+        run: |
+          export RELEASE_VERSION="$(node -p "JSON.parse(require('fs').readFileSync('plugin.json','utf8')).version")"
+          export COMMIT_SHA="$(git rev-parse HEAD)"
+          node scripts/publish-market.mjs preflight
+          node scripts/release-policy.mjs
+          node --input-type=module -e "import fs from 'node:fs'; fs.writeFileSync('release-assets/meta.json', JSON.stringify({platforms:['macos','macos-intel','windows','windows-arm','linux','linux-arm']}));"
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --title "AppSign v$RELEASE_VERSION" --notes-file docs/RELEASE.md
+          fi
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = false
+          gh release upload "$RELEASE_TAG" release-assets/package-*/*.oplg --clobber
+          node scripts/publish-market.mjs
+

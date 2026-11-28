@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "components": {
+    "zsign": {
+      "version": "1.1.3",
+      "license": "MIT",
+      "source": "https://github.com/zhlynn/zsign",
+      "release": "https://github.com/zhlynn/zsign/releases/download/v1.1.3/",
+      "assets": {
+        "macos": "zsign-macos-arm64.tar.gz",
+        "windows": "zsign-windows-x64.zip",
+        "windows-arm": "zsign-windows-x64.zip",
+        "linux": "zsign-linux-x86_64.tar.gz",
+        "linux-arm": "zsign-linux-aarch64.tar.gz"
+      },
+      "sha256": {
+        "zsign-macos-arm64.tar.gz": "2790ec58a55db5f4282843d0cdbb0b587d19b972331b5285aee2de67f4ab705e",
+        "zsign-windows-x64.zip": "6fb5e12a5b7179cfe7e729aa471b35ccf86474eba33d8203df119bf62bad77f7",
+        "zsign-linux-x86_64.tar.gz": "e384af9432a86d72262436f6df32c39d4193a31fcde5349f1ac6c3c293c8b8b2",
+        "zsign-linux-aarch64.tar.gz": "cc6f82b351c2f2e136cb08119a50546d8fff797e7d9dda9c0c307ba059dff7e8"
+      }
+    }
+  },
+  "sha256": {
+    "zsign-windows-x64.zip": "6fb5e12a5b7179cfe7e729aa471b35ccf86474eba33d8203df119bf62bad77f7",
+    "zsign-macos-arm64.tar.gz": "2790ec58a55db5f4282843d0cdbb0b587d19b972331b5285aee2de67f4ab705e",
+    "zsign-linux-x86_64.tar.gz": "e384af9432a86d72262436f6df32c39d4193a31fcde5349f1ac6c3c293c8b8b2",
+    "zsign-linux-aarch64.tar.gz": "cc6f82b351c2f2e136cb08119a50546d8fff797e7d9dda9c0c307ba059dff7e8"
+  }
+}
