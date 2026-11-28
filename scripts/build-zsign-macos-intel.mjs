@@ -21,7 +21,7 @@ const environment = {
 };
 execFileSync('make', ['clean'], { cwd: build, env: environment, stdio: 'inherit' });
 execFileSync('arch', ['-x86_64', 'make'], { cwd: build, env: environment, stdio: 'inherit' });
-const binary = path.join(build, 'zsign');
+const binary = [path.join(build, 'zsign'), path.join(source, 'bin', 'zsign')].find((candidate) => fs.existsSync(candidate));
 if (!fs.existsSync(binary)) throw new Error('x86_64 zsign build produced no binary');
 const bytes = fs.readFileSync(binary);
 verifyZsignBinary(bytes, { os: 'darwin' });
@@ -40,3 +40,4 @@ fs.writeFileSync(path.join(dir, 'runtime.json'), `${JSON.stringify({
   files: { zsign: { sha256: digest } },
 }, null, 2)}\n`, 'utf8');
 process.stdout.write(`macos-intel zsign ${bytes.length} bytes ${digest}\n`);
+
