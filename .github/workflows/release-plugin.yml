@@ -36,7 +36,7 @@ jobs:
           if-no-files-found: error
           name: zsign-runtimes
   macos-runtime:
-    runs-on: macos-13
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ inputs.release_tag || github.ref }}' }
@@ -189,6 +189,7 @@ jobs:
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = false
           gh release upload "$RELEASE_TAG" release-assets/package-*/*.oplg --clobber
           node scripts/publish-market.mjs
+
 
 
 
