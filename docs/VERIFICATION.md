@@ -16,7 +16,8 @@
 
 ## 跨平台
 
-本机只运行 Windows x64 原生库与打包冒烟。macOS arm64/x86_64、Windows ARM64、Linux x64/ARM64 的原生构建和实际运行仍需由 `.github/workflows/release-plugin.yml` 对应 CI runner 验证；跨架构目标只执行可用的构建及包校验步骤。
+- 2026-12-02，v0.1.1 发布工作流（run 46824694442）成功：macOS arm64/x86_64、Windows x64/ARM64、Linux x64/ARM64 六个平台均完成构建、打包和包校验，六个 .oplg 已随 Release 发布。
+- macOS arm64/x86_64、Windows x64、Linux x64 runner 还通过原生 ABI 签名与 HBuilderX 冒烟；Windows ARM64 与 Linux ARM64 为交叉构建，仅执行库架构及包校验，没有在异构 runner 上加载执行。
 
 ## 接口
 
