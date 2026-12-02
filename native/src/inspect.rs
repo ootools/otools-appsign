@@ -27,7 +27,8 @@ pub async fn inspect(engine: &Path, ipa_path: &str) -> Result<Value, String> {
     }
     let meta_path = temp.path().join("metadata.json");
     let bytes = std::fs::read(&meta_path).map_err(|_| "metadata not found".to_string())?;
-    let metadata: Value = serde_json::from_slice(&bytes).map_err(|_| "metadata damaged".to_string())?;
+    let metadata: Value =
+        serde_json::from_slice(&bytes).map_err(|_| "metadata damaged".to_string())?;
     let mut icon = String::new();
     if let Ok(entries) = std::fs::read_dir(temp.path()) {
         for entry in entries.flatten() {
@@ -51,5 +52,3 @@ pub async fn inspect(engine: &Path, ipa_path: &str) -> Result<Value, String> {
         "iconDataUrl": icon,
     }))
 }
-
-

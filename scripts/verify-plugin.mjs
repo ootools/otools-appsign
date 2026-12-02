@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { platforms, nativeLibraryName, verifyNativeLibrary } from './package-common.mjs';
+import { verifyZsignBinary } from './verify-zsign.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const directory = path.resolve(root, process.argv[2] || 'dist-pack');
@@ -247,44 +249,41 @@ function main() {
   if (!names.includes('logo.svg')) fail('ZIP 缺少 logo.svg');
   ok(`入口 ${manifest.entry} 与 logo.svg 都在包内`);
 
-  // sidecar 二进制与 FFmpeg 运行时：meta.json 声明了打包的平台，包内必须有
-  // 对应后缀的 bin/<bin>-<suffix>[.exe] 与 resources/zsign/<suffix>/zsign。
-  let meta = null;
-  try {
-    meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : null;
-  } catch {
-    // meta.json 损坏时跳过支持标志核对，文件存在性检查仍然兜底
-  }
+  let meta;
+  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); }
+  catch { fail('Missing or invalid package metadata'); }
   const packedPlatforms = Array.isArray(meta?.platforms) ? meta.platforms : [];
-  if (Array.isArray(manifest.sidecars) && manifest.sidecars.length) {
-    const missing = [];
-    for (const suffix of packedPlatforms) {
-      const os = suffix.startsWith('windows') ? 'win32' : suffix.startsWith('linux') ? 'linux' : 'darwin';
-      const ext = os === 'win32' ? '.exe' : '';
-      for (const sidecar of manifest.sidecars) {
-        const bin = `bin/${sidecar.bin}-${suffix}${ext}`;
-        if (!names.includes(bin)) missing.push(bin);
+  if (packedPlatforms.length !== 1) fail('Each native package must declare exactly one platform');
+  if (manifest.native?.enabled !== true || 'sidecars' in manifest) fail('Expected a native plugin without sidecars');
+  if (names.some((name) => name.startsWith('bin/'))) fail('Obsolete sidecar binaries must not be packaged');
+  const target = platforms.find((target) => target.suffix === packedPlatforms[0]);
+  if (!target) fail('Unsupported native package platform');
+  const libraryName = `lib/${nativeLibraryName(target)}`;
+  const library = entries.find((entry) => entry.name === libraryName);
+  if (!library) fail(`Missing native library: ${libraryName}`);
+  const engineName = target.os === 'win32' ? 'zsign.exe' : 'zsign';
+  const enginePath = `resources/zsign/${target.suffix}/${engineName}`;
+  const engine = entries.find((entry) => entry.name === enginePath);
+  const runtimeEntry = entries.find((entry) => entry.name === `resources/zsign/${target.suffix}/runtime.json`);
+  if (!engine || !runtimeEntry) fail('Missing zsign executable or runtime metadata');
+  if (meta.mode !== 'development') {
+    try {
+      verifyNativeLibrary(library.data, target);
+      verifyZsignBinary(engine.data, target);
+      const runtime = JSON.parse(runtimeEntry.data.toString('utf8'));
+      const expected = runtime.files?.[engineName]?.sha256;
+      if (!/^[a-f0-9]{64}$/i.test(expected || '') || createHash('sha256').update(engine.data).digest('hex') !== expected) {
+        fail('Bundled zsign checksum does not match runtime metadata');
       }
-      for (const tool of ['zsign']) {
-        const resource = `resources/zsign/${suffix}/${tool}${ext}`;
-        if (!names.includes(resource)) missing.push(resource);
-      }
-    }
-    if (missing.length) fail(`包内缺少 sidecar/运行时文件：${missing.join('、')}`);
-    ok(`sidecar 与 zsign 运行时齐全（平台：${packedPlatforms.join(', ') || '（meta.json 缺失，跳过）'}）`);
-    // 元数据里的平台支持标志必须如实（uniplayer 先例：仅打包 macOS 就不能报全平台支持）
-    if (meta?.support) {
-      const expect = {
-        supportMacos: packedPlatforms.some((p) => p.startsWith('macos')),
-        supportWindows: packedPlatforms.some((p) => p.startsWith('windows')),
-        supportLinux: packedPlatforms.some((p) => p.startsWith('linux')),
-      };
-      for (const [key, value] of Object.entries(expect)) {
-        if (Boolean(meta.support[key]) !== value) fail(`meta.json 的 ${key} 与实际打包平台不符（应如实上报）`);
-      }
-      ok('平台支持标志与实际打包平台一致');
-    }
+    } catch (error) { fail(error.message); }
   }
+  const expectedSupport = {
+    supportMacos: target.os === 'darwin', supportWindows: target.os === 'win32', supportLinux: target.os === 'linux',
+  };
+  for (const [key, value] of Object.entries(expectedSupport)) {
+    if (meta.support?.[key] !== value) fail(`Package support flag mismatch: ${key}`);
+  }
+  ok(`Native library, zsign runtime and support flags verified: ${target.suffix}`);
 
   // 入口 HTML 必须是 dist/ 下那份（防止打包到陈旧产物）
   const entryData = entries.find((e) => e.name === manifest.entry).data.toString('utf8');

@@ -25,6 +25,7 @@ export interface JobStatus {
   message: string;
   output: string | null;
   diagnostics: string[];
+  lines?: string[];
 }
 
 export interface SignConfig {

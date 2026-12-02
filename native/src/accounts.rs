@@ -79,14 +79,22 @@ fn valid_email(value: &str) -> bool {
         && !trimmed.starts_with('@')
         && !trimmed.ends_with('@')
         && trimmed.matches('@').count() == 1
-        && trimmed.split('@').nth(1).is_some_and(|domain| domain.contains('.'))
+        && trimmed
+            .split('@')
+            .nth(1)
+            .is_some_and(|domain| domain.contains('.'))
 }
 
 pub fn list(data_dir: &Path) -> Vec<AccountSummary> {
     load_all(data_dir)
 }
 
-pub fn add(data_dir: &Path, apple_id: &str, password: &str, label: &str) -> Result<AccountSummary, String> {
+pub fn add(
+    data_dir: &Path,
+    apple_id: &str,
+    password: &str,
+    label: &str,
+) -> Result<AccountSummary, String> {
     let apple_id = apple_id.trim();
     if !valid_email(apple_id) {
         return Err(e("Apple ID must be a valid email address"));
@@ -98,7 +106,10 @@ pub fn add(data_dir: &Path, apple_id: &str, password: &str, label: &str) -> Resu
         return Err(e("label is too long"));
     }
     let mut accounts = load_all(data_dir);
-    if accounts.iter().any(|account| account.apple_id.eq_ignore_ascii_case(apple_id)) {
+    if accounts
+        .iter()
+        .any(|account| account.apple_id.eq_ignore_ascii_case(apple_id))
+    {
         return Err(e("account already exists"));
     }
     let account = AccountSummary {
@@ -119,7 +130,10 @@ pub fn delete(data_dir: &Path, id: &str) -> Result<(), String> {
         return Err(e("invalid account id"));
     }
     let mut accounts = load_all(data_dir);
-    let index = accounts.iter().position(|account| account.id == id).ok_or_else(|| e("account not found"))?;
+    let index = accounts
+        .iter()
+        .position(|account| account.id == id)
+        .ok_or_else(|| e("account not found"))?;
     accounts.remove(index);
     save_all(data_dir, &accounts)?;
     delete_secret(data_dir, id);
@@ -129,7 +143,11 @@ pub fn delete(data_dir: &Path, id: &str) -> Result<(), String> {
 /// Best-effort validation. v0.1 performs local credential checks only and
 /// reports `unsupported` for the live Apple GSA flow; v0.2 will add the
 /// isideload-based online path. No credential or token is ever logged.
-pub fn validate(data_dir: &Path, id: &str, _code: Option<&str>) -> Result<serde_json::Value, String> {
+pub fn validate(
+    data_dir: &Path,
+    id: &str,
+    _code: Option<&str>,
+) -> Result<serde_json::Value, String> {
     if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
         return Err(e("invalid account id"));
     }

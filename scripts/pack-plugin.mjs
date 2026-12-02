@@ -6,9 +6,8 @@
  * 扁平结构（plugin.json 在 ZIP 根）与「单一顶层目录」两种布局宿主都认，
  * 这里用扁平。
  *
- * 本插件带 **native sidecar**（appsignd + resources/zsign 运行时），所以：
- *   - bin/ 里按平台后缀收集二进制（appsignd-macos / appsignd-windows.exe …），
- *     宿主安装时按当前平台挑选；meta.json 如实记录打包了哪些平台；
+ * This plugin packages a Rust native library and the matching zsign runtime.
+ * Each platform package places its native library under lib/ for the host loader.
  *   - resources/zsign/<suffix>/ 整目录进包，runtime.json 的源码/许可/哈希
  *     记录必须通过 verify-zsign.mjs 校验（MIT 合规链）；
  *   - 生产清单去掉开发期配置（devUrl / quickDev），否则 OTools 的正式包
@@ -26,7 +25,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { currentPlatform, binaryName, verifyExecutable, collectFiles } from './package-common.mjs';
+import { currentPlatform, nativeLibraryName, verifyNativeLibrary, collectFiles } from './package-common.mjs';
 import { validateZsignRuntime } from './verify-zsign.mjs';
 
 const root = path.resolve(arg('root', path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')));
@@ -70,13 +69,8 @@ export function productionManifest(manifest, version = '') {
   if (entry.split('/').some((part) => !part || part === '..' || part === '.')) {
     throw new Error(`插件 entry 含非法路径段：${entry}`);
   }
-  if (!Array.isArray(manifest.sidecars) || !manifest.sidecars.length) {
-    throw new Error('本插件必须声明 sidecars（appsignd 签名服务）');
-  }
-  for (const sidecar of manifest.sidecars) {
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(sidecar.bin ?? '') || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(sidecar.id ?? '')) {
-      throw new Error('sidecar 声明非法（id/bin 只允许字母数字与 _-）');
-    }
+  if (manifest.native?.enabled !== true || 'sidecars' in manifest) {
+    throw new Error('Native plugin declaration is required; sidecars are not supported');
   }
   const result = { ...manifest, version: next };
   delete result.devUrl;
@@ -131,7 +125,7 @@ async function packTarget(suffix, perPlatform, dev) {
     entries.push({ name: `dist/${relative}`, data: fs.readFileSync(path.join(distDir, relative)) });
   }
 
-  // 4) sidecar 二进制：bin/<bin>-<suffix>[.exe]，宿主安装时按平台挑选
+  // Stage the selected native library at the host standard path.
   const PLATFORM_TARGETS = {
     macos: { suffix: 'macos', os: 'darwin', arch: 'arm64' },
     'macos-intel': { suffix: 'macos-intel', os: 'darwin', arch: 'x64' },
@@ -140,18 +134,16 @@ async function packTarget(suffix, perPlatform, dev) {
     linux: { suffix: 'linux', os: 'linux', arch: 'x64' },
     'linux-arm': { suffix: 'linux-arm', os: 'linux', arch: 'arm64' },
   };
-  const sidecarBins = [];
+  const nativeLibraries = [];
   for (const suffix of platforms) {
     const target = PLATFORM_TARGETS[suffix];
-    for (const sidecar of manifest.sidecars) {
-      const name = binaryName(sidecar.bin, target);
-      const full = path.join(root, 'bin', name);
-      if (!fs.existsSync(full)) throw new Error(`缺少平台二进制：bin/${name}（先 cargo build --release 并按后缀放入 bin/）`);
-      const bytes = fs.readFileSync(full);
-      if (!dev) verifyExecutable(bytes, target);
-      entries.push({ name: `bin/${name}`, data: bytes });
-      sidecarBins.push(name);
-    }
+    const name = nativeLibraryName(target);
+    const full = path.join(root, 'lib', suffix, name);
+    if (!fs.existsSync(full)) throw new Error(`Missing native library: lib/${suffix}/${name}; run scripts/build-native.mjs first`);
+    const bytes = fs.readFileSync(full);
+    if (!dev) verifyNativeLibrary(bytes, target);
+    entries.push({ name: `lib/${name}`, data: bytes });
+    nativeLibraries.push(`lib/${name}`);
   }
 
   // 5) zsign 运行时：resources/zsign/<suffix>/ 整目录 + runtime.json 合规校验
@@ -198,7 +190,7 @@ async function packTarget(suffix, perPlatform, dev) {
     totalBytes: entries.reduce((sum, item) => sum + item.data.length, 0),
     mode: dev ? 'development' : 'formal',
     platforms,
-    sidecarBins,
+    nativeLibraries,
     support: supportFlags(platforms),
   };
   fs.writeFileSync(path.join(artifactDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`, 'utf8');

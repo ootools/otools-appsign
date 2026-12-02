@@ -4,19 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { verifyExecutable } from './package-common.mjs';
 
 export function verifyZsignBinary(bytes, target) {
-  if (bytes.length < 16) throw new Error('zsign binary is too small');
-  if (target.os === 'darwin') {
-    const magic = bytes.readUInt32BE(0);
-    if (![0xcffaedfe, 0xfeedfacf, 0xcafebabe, 0xbebafeca].includes(magic)) {
-      throw new Error('zsign is not a Mach-O binary');
-    }
-  } else if (target.os === 'win32') {
-    if (bytes[0] !== 0x4d || bytes[1] !== 0x5a) throw new Error('zsign is not a PE binary');
-  } else if (bytes[0] !== 0x7f || bytes[1] !== 0x45 || bytes[2] !== 0x4c || bytes[3] !== 0x46) {
-    throw new Error('zsign is not an ELF binary');
-  }
+  // Upstream supplies x64 zsign for Windows ARM emulation; the native library itself is ARM64.
+  verifyExecutable(bytes, target.suffix === 'windows-arm' ? { ...target, arch: 'x64' } : target);
 }
 
 export function validateZsignRuntime(root, target, { formal = true } = {}) {
@@ -30,7 +22,8 @@ export function validateZsignRuntime(root, target, { formal = true } = {}) {
   if (!fs.existsSync(runtimePath)) throw new Error(`缺少 zsign 元数据：${runtimePath}`);
   const runtime = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
   const expected = runtime.files?.[name]?.sha256;
-  if (formal && expected) {
+  if (formal && !/^[a-f0-9]{64}$/i.test(expected || '')) throw new Error('Missing zsign checksum');
+  if (formal) {
     const actual = createHash('sha256').update(bytes).digest('hex');
     if (actual !== expected) throw new Error('zsign 校验和不匹配');
   }

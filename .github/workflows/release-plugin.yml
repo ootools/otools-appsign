@@ -76,8 +76,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
       - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm }
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: '${{ matrix.cargo_target }}' }
       - name: Install aarch64 Linux linker
@@ -89,15 +95,17 @@ jobs:
         with: { name: zsign-macos-intel, path: resources/zsign/macos-intel }
       - name: Verify runtime layout
         run: test -f resources/zsign/${{ matrix.target }}/runtime.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm test && npm run test:src && npm run build
-      - run: cargo test --locked --manifest-path service/Cargo.toml
-      - name: Build and stage sidecar
-        run: node scripts/build-service.mjs ${{ matrix.target }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test && pnpm run test:src && pnpm run build
+      - run: cargo test --locked --manifest-path native/Cargo.toml
+      - name: Build native library
+        run: node scripts/build-native.mjs ${{ matrix.target }}
         env:
           CARGO_TARGET: '${{ matrix.cargo_target }}'
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-      - run: node scripts/smoke-appsignd.mjs ${{ matrix.target }}
+      - run: node scripts/smoke-native.mjs ${{ matrix.target }}
+        if: matrix.smoke
+      - run: pnpm run smoke:hbx
         if: matrix.smoke
       - run: node scripts/pack-plugin.mjs --platforms ${{ matrix.target }} --per-platform
       - run: node scripts/verify-plugin.mjs dist-pack/${{ matrix.target }}
@@ -113,16 +121,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
       - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm }
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v4
         with: { name: zsign-runtimes, path: resources/zsign }
-      - run: npm ci --no-audit --no-fund
-      - run: npm test && npm run test:src && npm run build
-      - run: cargo test --locked --manifest-path service/Cargo.toml
-      - run: node scripts/build-service.mjs macos
-      - run: node scripts/smoke-appsignd.mjs macos
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test && pnpm run test:src && pnpm run build
+      - run: cargo test --locked --manifest-path native/Cargo.toml
+      - run: node scripts/build-native.mjs macos
+      - run: node scripts/smoke-native.mjs macos
+      - run: pnpm run smoke:hbx
       - run: node scripts/pack-plugin.mjs --platforms macos --per-platform
       - run: node scripts/verify-plugin.mjs dist-pack/macos
       - run: node scripts/smoke-package.mjs macos
@@ -130,24 +145,30 @@ jobs:
         with: { name: package-macos, path: dist-pack/macos, if-no-files-found: error }
   macos-intel:
     needs: [runtime, macos-runtime]
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ inputs.release_tag || github.ref }}' }
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
       - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm }
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: x86_64-apple-darwin }
       - uses: actions/download-artifact@v4
         with: { name: zsign-runtimes, path: resources/zsign }
       - uses: actions/download-artifact@v4
         with: { name: zsign-macos-intel, path: resources/zsign/macos-intel }
-      - run: npm ci --no-audit --no-fund
-      - run: npm test && npm run test:src && npm run build
-      - run: cargo test --locked --manifest-path service/Cargo.toml
-      - name: Build and stage x86_64 sidecar
-        run: node scripts/build-service.mjs macos-intel
-        env: { CARGO_TARGET: x86_64-apple-darwin }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test && pnpm run test:src && pnpm run build
+      - run: cargo test --locked --manifest-path native/Cargo.toml
+      - name: Build Intel native library
+        run: node scripts/build-native.mjs macos-intel
+      - run: node scripts/smoke-native.mjs macos-intel
+      - run: pnpm run smoke:hbx
       - run: node scripts/pack-plugin.mjs --platforms macos-intel --per-platform
       - run: node scripts/verify-plugin.mjs dist-pack/macos-intel
       - run: node scripts/smoke-package.mjs macos-intel

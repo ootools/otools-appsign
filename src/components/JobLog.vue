@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { t } from '../i18n.ts';
-import { client, jobs, jobId, refresh } from '../store.ts';
+import { jobs, jobId, refresh } from '../store.ts';
 import type { JobStatus } from '../types.ts';
 
-const lines = ref<Record<string, string[]>>({});
 const selected = ref('');
-let source: EventSource | null = null;
 
 const running = computed(() => jobs.value.find((job) => job.state === 'running') ?? null);
 const selectedJob = computed(() => jobs.value.find((job) => jobId(job) === selected.value) ?? null);
@@ -15,23 +13,7 @@ watch(running, (job) => {
   if (job && !selected.value) selected.value = jobId(job);
 });
 
-watch(selected, (id) => {
-  source?.close();
-  source = null;
-  if (!id || !client.value) return;
-  source = new EventSource(client.value.eventsUrl(id));
-  source.onmessage = (event) => {
-    try {
-      const payload = JSON.parse(event.data) as { line?: string; message?: string };
-      const text = payload.line ?? payload.message;
-      if (!text) return;
-      const current = lines.value[id] ?? [];
-      lines.value = { ...lines.value, [id]: [...current.slice(-300), text] };
-    } catch {
-      /* ignore malformed events */
-    }
-  };
-});
+const lines = computed(() => selectedJob.value?.lines ?? selectedJob.value?.diagnostics ?? []);
 
 function statusOf(job: JobStatus): string {
   return job.state === 'done' ? t('sign.done') : job.state === 'failed' ? t('sign.failed') : job.state === 'cancelled' ? t('sign.cancelled') : job.phase;
@@ -39,11 +21,10 @@ function statusOf(job: JobStatus): string {
 
 async function clear(): Promise<void> {
   jobs.value = [];
-  lines.value = {};
+  selected.value = '';
   await refresh();
 }
 
-onUnmounted(() => source?.close());
 </script>
 
 <template>
@@ -63,7 +44,7 @@ onUnmounted(() => source?.close());
       </ul>
       <div class="job-output">
         <div class="progress"><div :style="{ width: `${selectedJob?.percent ?? 0}%` }"></div></div>
-        <pre v-if="selected">{{ (lines[selected] ?? []).join('\n') }}</pre>
+        <pre v-if="selected">{{ lines.join('\n') }}</pre>
         <p v-else class="muted">{{ t('job.log') }}</p>
       </div>
     </div>

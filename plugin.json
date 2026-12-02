@@ -5,7 +5,7 @@
   "displayNameCN": "IPA 签名",
   "developerName": "OTools",
   "summary": "本地 IPA 重签名工具：证书管理、Apple ID 账户管理、ad-hoc 签名，自动发现 HBuilderX 自定义基座并一键制作。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minOToolsVersion": "0.9.8",
   "entry": "dist/index.html",
   "devUrl": "http://127.0.0.1:6581",
@@ -15,17 +15,44 @@
   "hasAd": false,
   "inPluginPurchase": false,
   "screenshots": [],
-  "key": ["appsign", "IPA", "签名", "重签名", "证书", "Apple ID", "描述文件", "sideload", "zsign", "HBuilderX", "自定义基座", "uni-app"],
+  "key": [
+    "appsign",
+    "IPA",
+    "签名",
+    "重签名",
+    "证书",
+    "Apple ID",
+    "描述文件",
+    "sideload",
+    "zsign",
+    "HBuilderX",
+    "自定义基座",
+    "uni-app"
+  ],
   "openInBrowser": false,
   "openMode": "tabs",
   "instanceMode": "single",
   "permissions": [],
-  "sidecars": [{ "id": "appsignd", "bin": "appsignd" }],
   "fileAssociations": [
-    { "ext": "ipa", "desc": "iOS 应用包", "mime": "application/octet-stream" },
-    { "ext": "p12", "desc": "PKCS#12 证书", "mime": "application/x-pkcs12" },
-    { "ext": "mobileprovision", "desc": "iOS 描述文件", "mime": "application/octet-stream" }
+    {
+      "ext": "ipa",
+      "desc": "iOS 应用包",
+      "mime": "application/octet-stream"
+    },
+    {
+      "ext": "p12",
+      "desc": "PKCS#12 证书",
+      "mime": "application/x-pkcs12"
+    },
+    {
+      "ext": "mobileprovision",
+      "desc": "iOS 描述文件",
+      "mime": "application/octet-stream"
+    }
   ],
-  "openSourceUrl": "https://github.com/ootools/otools-appsign"
+  "openSourceUrl": "https://github.com/ootools/otools-appsign",
+  "native": {
+    "enabled": true,
+    "autoReload": true
+  }
 }
-

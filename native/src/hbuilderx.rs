@@ -84,14 +84,19 @@ fn is_debug_dir(dir: &Path) -> bool {
         return false;
     }
     matches!(
-        dir.parent().and_then(|v| v.file_name()).and_then(|v| v.to_str()),
+        dir.parent()
+            .and_then(|v| v.file_name())
+            .and_then(|v| v.to_str()),
         Some("unpackage" | "dist")
     )
 }
 
 fn skip_dir(name: &str) -> bool {
     name.starts_with('.')
-        || matches!(name, "node_modules" | "Library" | "target" | "dist-pack" | "HBuilderX")
+        || matches!(
+            name,
+            "node_modules" | "Library" | "target" | "dist-pack" | "HBuilderX"
+        )
 }
 
 fn walk(root: &Path, depth: u32, out: &mut Vec<BaseProject>) {
@@ -154,14 +159,17 @@ pub fn scan(root: &str) -> Result<Vec<BaseProject>, String> {
 }
 
 pub fn resolve_output(ipa_path: &str, output_mode: &str) -> Result<String, String> {
-    let ipa = crate::runtime::safe_input_path(ipa_path, &["ipa"]).map_err(|_| e("base package not found"))?;
+    let ipa = crate::runtime::safe_input_path(ipa_path, &["ipa"])
+        .map_err(|_| e("base package not found"))?;
     let output = match output_mode {
         "inplace" => ipa,
         "beside" | "" => ipa.with_file_name("iOS_debug_signed.ipa"),
         _ => return Err(e("unknown output mode")),
     };
     let text = output.to_string_lossy().into_owned();
-    crate::runtime::safe_output_path(&text).map(|path| path.to_string_lossy().into_owned()).map_err(|message| message.to_string())
+    crate::runtime::safe_output_path(&text)
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(|message| message.to_string())
 }
 
 #[cfg(test)]
@@ -189,4 +197,3 @@ mod tests {
         std::fs::remove_dir_all(root).ok();
     }
 }
-

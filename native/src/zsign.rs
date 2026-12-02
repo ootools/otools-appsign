@@ -73,7 +73,11 @@ pub fn sign_args(
 }
 
 pub fn check_args(engine: &Path, target: &Path, password: Option<&str>) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec![engine.as_os_str().into(), "-C".into(), target.as_os_str().into()];
+    let mut args: Vec<OsString> = vec![
+        engine.as_os_str().into(),
+        "-C".into(),
+        target.as_os_str().into(),
+    ];
     if let Some(password) = password {
         args.push("-p".into());
         args.push(password.into());
@@ -154,16 +158,22 @@ mod tests {
             None,
             &SignOptions::default(),
         );
-        let joined = args.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
+        let joined = args
+            .iter()
+            .map(|a| a.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(" ");
         assert!(joined.contains("-a"));
         assert!(!joined.contains("-k"));
     }
 
     #[test]
     fn password_is_redacted() {
-        let args = vec![OsString::from("zsign"), OsString::from("-p"), OsString::from("s3cret")];
+        let args = vec![
+            OsString::from("zsign"),
+            OsString::from("-p"),
+            OsString::from("s3cret"),
+        ];
         assert_eq!(redacted(&args, Some("s3cret")), "zsign -p ***");
     }
 }
-
-

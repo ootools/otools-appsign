@@ -1,10 +1,13 @@
 pub mod accounts;
-pub mod api;
-pub mod auth;
 pub mod certs;
+mod commands;
+mod context;
+mod ffi;
 pub mod hbuilderx;
 pub mod inspect;
 pub mod jobs;
+mod lifecycle;
 pub mod process;
 pub mod runtime;
 pub mod zsign;
+pub use lifecycle::NativePlugin;

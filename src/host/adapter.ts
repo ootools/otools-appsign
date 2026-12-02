@@ -1,24 +1,19 @@
-/** Host capability adapter: real path dialogs, file associations, sidecar spawn. */
+/** Host capability adapter: real path dialogs, file associations and native commands. */
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { getOtoolsApi } from 'otools-plugin-sdk/runtime';
 import { onOtoolsOpenFile } from 'otools-plugin-sdk';
-import type { SidecarApi } from 'otools-plugin-sdk';
-import { connectAppsignd, type SidecarConnection } from './service.ts';
-
-function sidecar(api: unknown): SidecarApi | undefined {
-  return (api as { sidecar?: SidecarApi } | undefined)?.sidecar;
-}
+import { AppsignClient } from './native.ts';
 
 export interface HostAdapter {
   kind: 'otools' | 'browser';
-  hasSidecar: boolean;
+  hasNative: boolean;
   pickIpa(): Promise<string | null>;
   pickDirectory(): Promise<string | null>;
   pickP12(): Promise<string | null>;
   pickProvision(): Promise<string | null>;
   saveIpa(defaultName: string): Promise<string | null>;
   listenFiles(handler: (paths: string[]) => void): Promise<() => void>;
-  connect(): Promise<SidecarConnection>;
+  connect(): Promise<AppsignClient>;
 }
 
 function pickOne(api: Record<string, unknown> | undefined, options: unknown): Promise<string | null> {
@@ -32,12 +27,10 @@ function pickOne(api: Record<string, unknown> | undefined, options: unknown): Pr
 
 export function createHostAdapter(): HostAdapter {
   const api = getOtoolsApi() as Record<string, unknown> | undefined;
-  const isOtools = Boolean(
-    api && (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__,
-  );
+  const isOtools = Boolean(api);
   return {
     kind: isOtools ? 'otools' : 'browser',
-    hasSidecar: Boolean(isOtools && sidecar(api)?.spawn),
+    hasNative: Boolean(api && (typeof api.invokeNative === 'function' || typeof api.invoke === 'function')),
     pickIpa() {
       return pickOne(api, {
         multiple: false,
@@ -78,7 +71,7 @@ export function createHostAdapter(): HostAdapter {
       });
     },
     async listenFiles(handler) {
-      if (!isOtools) return () => {};
+      if (!isOtools || typeof api?.onOtoolsOpenFile !== 'function') return () => {};
       const stop = await onOtoolsOpenFile((files) => {
         const paths = files
           .map((file) => (file as { path?: string }).path)
@@ -88,9 +81,9 @@ export function createHostAdapter(): HostAdapter {
       return () => void stop?.();
     },
     async connect() {
-      const apiSidecar = sidecar(api);
-      if (!apiSidecar?.spawn) throw new Error('Sidecar capability is unavailable in this host.');
-      return await connectAppsignd(apiSidecar);
+      const client = new AppsignClient();
+      await client.status();
+      return client;
     },
   };
 }

@@ -82,7 +82,10 @@ pub fn list(data_dir: &Path) -> Vec<CertSummary> {
     result
 }
 
-pub fn get(data_dir: &Path, id: &str) -> Result<(CertSummary, PathBuf, Option<PathBuf>, String), String> {
+pub fn get(
+    data_dir: &Path,
+    id: &str,
+) -> Result<(CertSummary, PathBuf, Option<PathBuf>, String), String> {
     if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
         return Err(e("invalid certificate id"));
     }
@@ -93,7 +96,11 @@ pub fn get(data_dir: &Path, id: &str) -> Result<(CertSummary, PathBuf, Option<Pa
         return Err(e("certificate file missing"));
     }
     let provision = dir.join("cert.mobileprovision");
-    let provision = if provision.is_file() { Some(provision) } else { None };
+    let provision = if provision.is_file() {
+        Some(provision)
+    } else {
+        None
+    };
     let password = load_secret(data_dir, id)?;
     Ok((summary, p12, provision, password))
 }
@@ -141,7 +148,11 @@ pub async fn import(
     };
     if let Some(engine) = engine {
         let args = zsign::check_args(engine, &stored_p12, Some(password));
-        match process::local_command(engine).args(args.iter().skip(1)).output().await {
+        match process::local_command(engine)
+            .args(args.iter().skip(1))
+            .output()
+            .await
+        {
             Ok(output) => {
                 let text = format!(
                     "{}{}",
@@ -164,13 +175,25 @@ pub async fn import(
     Ok(summary)
 }
 
-pub async fn check(data_dir: &Path, engine: Option<&Path>, id: &str) -> Result<serde_json::Value, String> {
+pub async fn check(
+    data_dir: &Path,
+    engine: Option<&Path>,
+    id: &str,
+) -> Result<serde_json::Value, String> {
     let (summary, p12, provision, password) = get(data_dir, id)?;
     let Some(engine) = engine else {
         return Err(e("signing engine unavailable"));
     };
     let target = provision.as_ref().unwrap_or(&p12);
-    let args = zsign::check_args(engine, target, if provision.is_none() { Some(&password) } else { None });
+    let args = zsign::check_args(
+        engine,
+        target,
+        if provision.is_none() {
+            Some(&password)
+        } else {
+            None
+        },
+    );
     let output = process::local_command(engine)
         .args(args.iter().skip(1))
         .output()
@@ -198,5 +221,3 @@ pub fn delete(data_dir: &Path, id: &str) -> Result<(), String> {
     delete_secret(data_dir, id);
     Ok(())
 }
-
-

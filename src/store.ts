@@ -1,9 +1,9 @@
 import { ref, shallowRef } from 'vue';
-import { AppsigndClient } from './host/service.ts';
+import { AppsignClient } from './host/native.ts';
 import type { HostAdapter } from './host/adapter.ts';
 import type { AccountSummary, CertSummary, InspectResult, JobStatus, ServiceStatus } from './types.ts';
 
-export const client = shallowRef<AppsigndClient | null>(null);
+export const client = shallowRef<AppsignClient | null>(null);
 export const adapter = shallowRef<HostAdapter | null>(null);
 export const connectionState = ref<'starting' | 'ready' | 'unavailable'>('starting');
 export const errorMessage = ref('');
@@ -19,13 +19,19 @@ export const settings = ref<{ anisetteUrl: string; zsignAvailable: boolean }>({
 });
 
 let stopFiles: (() => void) | undefined;
+const pollTimers = new Set<ReturnType<typeof setTimeout>>();
+let generation = 0;
 
 export async function connect(host: HostAdapter): Promise<void> {
+  const currentGeneration = ++generation;
   adapter.value = host;
+  errorMessage.value = '';
+  client.value = null;
   connectionState.value = 'starting';
   try {
-    const connection = await host.connect();
-    client.value = new AppsigndClient(connection);
+    const connected = await host.connect();
+    if (generation !== currentGeneration) { await connected.close(); return; }
+    client.value = connected;
     connectionState.value = 'ready';
     stopFiles = await host.listenFiles((paths) => {
       const ipa = paths.find((path) => path.toLowerCase().endsWith('.ipa'));
@@ -51,23 +57,26 @@ export async function refresh(): Promise<void> {
 }
 
 export function trackJob(id: string): void {
-  jobs.value = [{ state: 'running', phase: 'prepare', percent: 0, message: '', output: null, diagnostics: [] }, ...jobs.value];
+  const pending = { id, state: 'running' as const, phase: 'prepare', percent: 0, message: '', output: null, diagnostics: [] };
+  jobs.value = [pending, ...jobs.value];
   const current = client.value;
   if (!current) return;
-  void pollJob(id, 0);
+  void pollJob(id, 0, generation);
 }
 
-async function pollJob(id: string, attempts: number): Promise<void> {
+async function pollJob(id: string, attempts: number, started: number): Promise<void> {
   const current = client.value;
   if (!current) return;
   try {
     const job = await current.job(id);
+    if (client.value !== current || started !== generation) return;
     const index = jobs.value.findIndex((item) => (item as JobStatus & { id?: string }).id === id);
     const entry = { ...job, id } as JobStatus & { id?: string };
     if (index >= 0) jobs.value.splice(index, 1, entry);
     else jobs.value.unshift(entry);
     if (job.state === 'running' && attempts < 600) {
-      setTimeout(() => void pollJob(id, attempts + 1), 500);
+      const timer = setTimeout(() => { pollTimers.delete(timer); void pollJob(id, attempts + 1, started); }, 500);
+      pollTimers.add(timer);
     } else {
       await refresh();
     }
@@ -81,7 +90,11 @@ export function jobId(job: JobStatus): string {
 }
 
 export function dispose(): void {
+  generation++;
+  for (const timer of pollTimers) clearTimeout(timer);
+  pollTimers.clear();
   stopFiles?.();
+  stopFiles = undefined;
   void client.value?.close();
   client.value = null;
 }

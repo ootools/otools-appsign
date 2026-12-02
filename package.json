@@ -1,7 +1,7 @@
 {
   "name": "otools-appsign",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "engines": {
@@ -12,18 +12,19 @@
     "build": "vue-tsc --noEmit && vite build",
     "typecheck": "vue-tsc --noEmit --pretty false",
     "preview": "node scripts/serve-dist.mjs 6583",
-    "pack": "npm run build && node scripts/pack-plugin.mjs && node scripts/verify-plugin.mjs",
+    "pack": "pnpm run build && node scripts/pack-plugin.mjs && node scripts/verify-plugin.mjs",
     "verify": "node scripts/verify-plugin.mjs",
     "test": "node --test scripts/*.test.mjs",
     "test:src": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
     "market:preflight": "node scripts/publish-market.mjs preflight",
-    "smoke": "node scripts/smoke-appsignd.mjs",
-    "smoke:hbx": "node scripts/smoke-hbuilderx.mjs"
+    "smoke": "node scripts/smoke-native.mjs",
+    "smoke:hbx": "node scripts/smoke-hbuilderx.mjs",
+    "build:native": "node scripts/build-native.mjs",
+    "test:native": "cargo test --locked --manifest-path native/Cargo.toml"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.8.0",
     "@tauri-apps/plugin-dialog": "^2.4.0",
-    "otools": "file:../otools",
     "otools-plugin-sdk": "^0.4.0",
     "vue": "3.5.27"
   },
@@ -33,6 +34,6 @@
     "typescript": "5.9.3",
     "vite": "6.4.1",
     "vue-tsc": "3.3.11"
-  }
+  },
+  "packageManager": "pnpm@10.33.2"
 }
-

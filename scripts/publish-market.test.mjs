@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { booleanInput, credential, marketPayload, publishMarket, releaseMeta, productionManifest, releasePlan, supportFlags, validateAuthConfig } from './publish-market.mjs';
 import { productionManifest as packProductionManifest } from './pack-plugin.mjs';
 const response = (data, ok = true) => ({ ok, status: ok ? 200 : 403, json: async () => data });
-const SIDECARS = [{ id: 'concatd', bin: 'concatd' }];
+const NATIVE = { enabled: true, autoReload: true };
 test('OIDC extracts GitHub value and xycloud data.access_token within one job', async () => {
   const calls=[];
   const token=await credential('oidc', { XYCLOUD_OIDC_ISSUER:'https://api.test/api/v1/user_pat/workload/token', XYCLOUD_PUBLISHER_ID:'grant1', ACTIONS_ID_TOKEN_REQUEST_URL:'https://github.test/token?a=1', ACTIONS_ID_TOKEN_REQUEST_TOKEN:'request-secret' }, async (url, options) => {
@@ -65,7 +65,7 @@ test('version inputs cannot inject shell or publish a mismatched tag',()=>{
 });
 
 test('release manifests drop development routing without modifying source',()=>{
-  const source={packid:'plugin-a',version:'1.0.0',entry:'dist/index.html',devUrl:'http://localhost:5191',quickDev:true,sidecars:SIDECARS};
+  const source={packid:'plugin-a',version:'1.0.0',entry:'dist/index.html',devUrl:'http://localhost:5191',quickDev:true,native:NATIVE};
   const released=productionManifest(source,'1.2.0');
   assert.equal(released.version,'1.2.0');
   assert.equal(released.devUrl,undefined);
@@ -90,7 +90,7 @@ test('credentials are preflighted without making network calls or echoing secret
   assert.doesNotThrow(()=>validateAuthConfig('login',{XYCLOUD_LOGIN_TOKEN:'Bearer login.jwt'}));
   assert.doesNotThrow(()=>validateAuthConfig('shared',{OTOOLS_MARKET_TOKEN:'shared-test'}));
 });
-test('invalid packid, entry, sidecar and version are rejected before packaging',()=>{
+test('invalid packid, entry, native configuration and version are rejected before packaging',()=>{
   assert.throws(()=>releaseMeta({version:'1.0.0'}));
   assert.throws(()=>releaseMeta({packid:'../escape',version:'1.0.0'}));
   assert.throws(()=>productionManifest({packid:'a',version:'1.0.0',entry:'../outside'}));
@@ -99,7 +99,7 @@ test('invalid packid, entry, sidecar and version are rejected before packaging',
   assert.throws(()=>packProductionManifest({packid:'a',version:'1.0.0',entry:'dist/index.html'}));
   assert.throws(()=>packProductionManifest({packid:'a',version:'1.0.0',entry:'dist/index.html',sidecars:[{id:'concatd',bin:'../evil'}]}));
   assert.throws(()=>packProductionManifest({packid:'a',version:'1.0.0',entry:'dist/index.html',sidecars:[]}));
-  const packed=packProductionManifest({packid:'a',version:'1.0.0',entry:'dist/index.html',sidecars:SIDECARS,devUrl:'http://127.0.0.1:6578',quickDev:true});
+  const packed=packProductionManifest({packid:'a',version:'1.0.0',entry:'dist/index.html',native:NATIVE,devUrl:'http://127.0.0.1:6578',quickDev:true});
   assert.equal(packed.devUrl,undefined);
   assert.equal(packed.quickDev,undefined);
 });
